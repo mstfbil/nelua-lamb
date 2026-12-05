@@ -1,0 +1,77 @@
+require("allocators.default")
+require("io")
+require("stringbuilder")
+local sb: stringbuilder
+
+local EXPR_KIND = @enum{
+    VAR = 0,
+    FUN,
+    APP
+}
+
+local Expr = @record{
+    kind: EXPR_KIND,
+    as: union{
+        var: string,
+        fun: record{
+            arg: string,
+            body: *Expr
+        },
+        app: record{
+            lhs: *Expr,
+            rhs: *Expr
+        }
+    }
+}
+
+local function var(name: string): *Expr
+    local expr: *Expr = default_allocator:new(@Expr)
+    expr.kind = EXPR_KIND.VAR
+    expr.as.var = name
+    return expr
+end
+
+local function fun(arg: string, body: *Expr): *Expr
+    local expr: *Expr = default_allocator:new(@Expr)
+    expr.kind = EXPR_KIND.FUN
+    expr.as.fun.arg = arg
+    expr.as.fun.body = body
+    return expr
+end
+
+local function app(lhs: *Expr, rhs: *Expr): *Expr
+    local expr: *Expr = default_allocator:new(@Expr)
+    expr.kind = EXPR_KIND.APP
+    expr.as.app.lhs = lhs
+    expr.as.app.rhs = rhs
+    return expr
+end
+
+local function expr_display(expr: *Expr)
+    switch expr.kind do
+    case EXPR_KIND.VAR then
+        sb:writef("%s", expr.as.var)
+    case EXPR_KIND.FUN then
+        sb:write("(")
+        sb:writef("\\%s.", expr.as.fun.arg)
+        expr_display(expr.as.fun.body)
+        sb:write(")")
+    case EXPR_KIND.APP then
+        sb:write("(")
+        expr_display(expr.as.app.lhs)
+        sb:write(" ")
+        expr_display(expr.as.app.rhs)
+        sb:write(")")
+    end
+end
+
+local True: *Expr = fun("x", fun("y", var("x")))
+local False: *Expr = fun("x", fun("y", var("y")))
+
+expr_display(True)
+local expr_string: string = sb:promote()
+io.write("true: " .. expr_string .. "\n")
+
+expr_display(False)
+local expr_string: string = sb:promote()
+io.write("false: " .. expr_string .. "\n")
