@@ -13,7 +13,7 @@ local Expr = @record{
     kind: EXPR_KIND,
     as: union{
         var: string,
-        fun: record{
+        fun: record {
             arg: string,
             body: *Expr
         },
@@ -23,6 +23,7 @@ local Expr = @record{
         }
     }
 }
+local ExprFun: type = #[Expr.value.fields.as.type.fields.fun.type]#
 
 local function var(name: string): *Expr
     local expr: *Expr = default_allocator:new(@Expr)
@@ -65,13 +66,67 @@ local function expr_display(expr: *Expr)
     end
 end
 
-local True: *Expr = fun("x", fun("y", var("x")))
-local False: *Expr = fun("x", fun("y", var("y")))
+local function trace_expr(expr: *Expr)
+    expr_display(expr)
+    sb:write("\n")
+    io.write(sb:promote())
+end
 
-expr_display(True)
-local expr_string: string = sb:promote()
-io.write("true: " .. expr_string .. "\n")
+local function replace(arg: string, body: *Expr, val: *Expr): *Expr
+    switch body.kind do
+    case EXPR_KIND.VAR then
+        if body.as.var == arg then
+            return val;
+        else
+            return body;
+        end
+    case EXPR_KIND.FUN then
+        if body.as.fun.arg == arg then
+            return body
+        end
+        return fun(body.as.fun.arg, replace(arg, body.as.fun.body, val))
+    case EXPR_KIND.APP then
+        return app(
+                replace(arg, body.as.app.lhs, val),
+                replace(arg, body.as.app.rhs, val)
+            )
+    else
+        return body
+    end
+end
 
-expr_display(False)
-local expr_string: string = sb:promote()
-io.write("false: " .. expr_string .. "\n")
+local function apply(fun: ExprFun, val: *Expr): *Expr
+    return replace(fun.arg, fun.body, val)
+end
+
+local function eval(expr: *Expr): *Expr
+    switch expr.kind do
+    case EXPR_KIND.VAR, EXPR_KIND.FUN then
+        return expr
+    case EXPR_KIND.APP then
+        local lhs: *Expr = eval(expr.as.app.lhs)
+        if lhs ~= expr.as.app.lhs then
+            return app(lhs , expr.as.app.rhs)
+        end
+
+        if lhs.kind == EXPR_KIND.FUN then
+            return apply(lhs.as.fun, expr.as.app.rhs)
+        end
+        
+        local rhs: *Expr = eval(expr.as.app.rhs)
+        if (rhs ~= expr.as.app.rhs) then
+            return app(lhs, rhs)
+        end
+    end
+    return expr
+end
+
+local expr = app(app(fun("y", fun("x", var("y"))), var("then")), var("else"))
+
+trace_expr(expr)
+local expr1 = eval(expr)
+while expr1 ~= expr do
+    expr = expr1
+    trace_expr(expr)
+    expr1 = eval(expr)
+end
